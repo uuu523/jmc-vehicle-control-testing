@@ -77,7 +77,28 @@ def test_quality_metrics_match_generated_catalog():
 
     assert metrics["manual_test_cases"] == len(load_cases())
     assert metrics["requirements"] == 12
-    assert metrics["defect_practice_records"] == 8
+    assert metrics["defect_practice_records"] == 11
+
+
+def test_defects_link_to_existing_requirements_and_cases():
+    cases = load_cases()
+    case_ids = {case["用例编号"] for case in cases}
+    requirement_ids = {case["相关需求"] for case in cases}
+    trace_file = QUALITY / "defects" / "defect_traceability.csv"
+
+    with trace_file.open(encoding="utf-8-sig", newline="") as file:
+        defects = list(csv.DictReader(file))
+
+    assert len(defects) == 11
+    assert len({defect["缺陷编号"] for defect in defects}) == 11
+    for defect in defects:
+        assert defect["关联需求"] in requirement_ids
+        assert defect["发现用例"] in case_ids
+        assert all(
+            regression_id in case_ids
+            for regression_id in defect["回归用例"].split(",")
+        )
+        assert defect["当前状态"] in {"已关闭", "已验证", "已解决"}
 
 
 def test_postman_collection_has_requests_and_assertions():

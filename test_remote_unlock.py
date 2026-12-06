@@ -43,3 +43,23 @@ def test_unlock_when_vehicle_not_bound(ready_vehicle):
         "message": "vehicle not bound",
     }
     assert ready_vehicle["door_locked"] is True
+
+
+def test_correct_password_resets_previous_failure_count(ready_vehicle):
+    ready_vehicle["failed_attempts"] = 3
+
+    result = remote_unlock(ready_vehicle, "123456")
+
+    assert result["success"] is True
+    assert ready_vehicle["failed_attempts"] == 0
+    assert ready_vehicle["door_locked"] is False
+
+
+def test_offline_rejection_does_not_consume_password_attempt(ready_vehicle):
+    ready_vehicle["online"] = False
+
+    result = remote_unlock(ready_vehicle, "654321")
+
+    assert result["message"] == "vehicle offline"
+    assert ready_vehicle["failed_attempts"] == 0
+    assert ready_vehicle["door_locked"] is True

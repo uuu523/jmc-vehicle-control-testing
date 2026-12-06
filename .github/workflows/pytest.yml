@@ -80,6 +80,24 @@ jobs:
             --environment quality/postman/local.postman_environment.json
             --output reports/postman
 
+      - name: Run Locust performance smoke test
+        run: >
+          python -m locust
+          -f performance/locustfile.py
+          --headless -u 5 -r 2 -t 10s
+          --host http://127.0.0.1:8000
+          --csv reports/performance/locust
+          --html reports/performance/locust.html
+          --only-summary
+
+      - name: Enforce performance baseline
+        run: >
+          python scripts/check_performance.py
+          reports/performance/locust_stats.csv
+          --min-requests 20
+          --max-p95-ms 1000
+          --max-failure-rate 0.01
+
       - name: Capture broker logs
         if: always()
         run: docker compose logs --no-color > reports/mosquitto.log

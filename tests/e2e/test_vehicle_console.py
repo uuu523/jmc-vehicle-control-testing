@@ -57,3 +57,33 @@ def test_unlock_and_lock_from_vehicle_console(browser):
 
     assert har_path.exists()
     assert har_path.stat().st_size > 0
+
+
+@pytest.mark.e2e
+def test_console_shows_cloud_failure_without_false_success(browser):
+    require_live_service()
+    context = browser.new_context()
+    page = context.new_page()
+
+    def reject_command(route):
+        route.fulfill(
+            status=503,
+            content_type="application/json",
+            body='{"detail":"MQTT publish failed"}',
+        )
+
+    try:
+        page.route("**/vehicles/JMC-001/commands/unlock", reject_command)
+        page.goto(f"{BASE_URL}/console")
+
+        expect(page.locator("#command-status")).to_have_text("未执行")
+        expect(page.locator("#door-status")).to_have_text("未知")
+        expect(page.get_by_role("button", name="远程解锁")).to_be_enabled()
+
+        page.get_by_role("button", name="远程解锁").click()
+
+        expect(page.get_by_role("status")).to_contain_text("HTTP 503")
+        expect(page.locator("#command-status")).to_have_text("failed")
+        expect(page.locator("#door-status")).to_have_text("未知")
+    finally:
+        context.close()

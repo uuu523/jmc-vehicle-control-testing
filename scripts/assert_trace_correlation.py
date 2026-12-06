@@ -11,11 +11,24 @@ def header_value(headers, name):
     return None
 
 
+def read_log_text(log_path):
+    data = Path(log_path).read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16")
+
+    for encoding in ("utf-8", "gb18030"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
 def main(har_file, log_file):
     har_path = Path(har_file)
     log_path = Path(log_file)
     har = json.loads(har_path.read_text(encoding="utf-8"))
-    log_text = log_path.read_text(encoding="utf-8")
+    log_text = read_log_text(log_path)
 
     correlations = []
     for entry in har["log"]["entries"]:

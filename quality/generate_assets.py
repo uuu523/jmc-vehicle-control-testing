@@ -175,6 +175,34 @@ for spec in quality_scenarios:
         spec[2], spec[3], "服务开启结构化日志并清空旧测试数据", spec[4], spec[5], spec[6])
 
 
+extended_functional_scenarios = [
+    ("TC-FUN-001", "REQ-PWD-001", "控制密码", "P1", "全角数字不得作为控制密码", "提交全角字符串 １２３４５６", "返回格式错误，不进入远程控制", "pytest"),
+    ("TC-FUN-002", "REQ-PWD-001", "控制密码", "P1", "null 密码不得通过校验", "提交 password=null", "返回 422，失败次数不增加", "pytest+Postman"),
+    ("TC-FUN-003", "REQ-PWD-001", "控制密码", "P1", "数值类型密码不得隐式通过", "提交数值 123456", "返回 422，要求字符串类型", "pytest"),
+    ("TC-FUN-004", "REQ-PWD-002", "控制密码", "P0", "正确密码清零历史错误次数", "先输错 3 次再输入正确密码", "解锁成功且 failed_attempts=0", "pytest"),
+    ("TC-FUN-005", "REQ-PWD-002", "控制密码", "P1", "离线拒绝不消耗密码次数", "车辆离线时输入错误密码", "先返回 vehicle offline，失败次数不变", "pytest"),
+    ("TC-FUN-006", "REQ-VEH-001", "车辆控制", "P0", "未登录且车辆离线的校验顺序", "同时设置未登录和车辆离线后解锁", "优先返回 user not logged in，车辆状态不变", "pytest"),
+    ("TC-FUN-007", "REQ-VEH-001", "车辆控制", "P1", "未绑定且密码错误的校验顺序", "车辆未绑定时输入错误密码", "优先返回 vehicle not bound，不累计密码错误", "pytest"),
+    ("TC-FUN-008", "REQ-VEH-002", "车辆控制", "P1", "已上锁车辆重复上锁", "对已上锁车辆发送 lock", "返回 success，最终仍为已上锁且仅有一条结果", "pytest"),
+    ("TC-FUN-009", "REQ-VEH-002", "车辆控制", "P1", "解锁与上锁连续操作", "先解锁成功再立即发送上锁", "两个 command_id 均可查询，最终已上锁", "Playwright"),
+    ("TC-FUN-010", "REQ-CMD-001", "异步指令", "P1", "历史指令按创建时间倒序", "连续创建三条指令并查询历史", "最新指令排在第一位", "pytest"),
+    ("TC-FUN-011", "REQ-CMD-002", "异步指令", "P0", "失败指令保留失败原因", "模拟 MQTT 发布失败后查询指令", "状态 failed、reason=mqtt_publish_failed", "pytest"),
+    ("TC-FUN-012", "REQ-IDEM-001", "幂等与状态机", "P0", "终态指令使用同一幂等键重试", "指令成功后以相同幂等键重试", "返回原 command_id，不再次下发", "pytest"),
+    ("TC-FUN-013", "REQ-MQTT-001", "MQTT 链路", "P0", "T-BOX 离线时拒绝指令", "将 T-BOX online=false 后投递解锁", "返回 vehicle_offline，车门保持上锁", "pytest"),
+    ("TC-FUN-014", "REQ-API-001", "Web 车控台", "P1", "车控台初始状态展示", "打开 /console", "显示车辆编号、未执行、车门未知及可用按钮", "Playwright"),
+    ("TC-FUN-015", "REQ-REL-001", "Web 车控台", "P0", "云端 503 时页面不得提示成功", "拦截解锁接口并返回 503", "页面显示操作失败且车门仍为未知", "Playwright"),
+    ("TC-FUN-016", "REQ-OBS-001", "Web 车控台", "P1", "页面展示当前 Request ID", "执行一次解锁并读取页面标识", "Request ID 以 e2e-unlock 开头且可在 HAR 查询", "Playwright"),
+    ("TC-FUN-017", "REQ-API-001", "HTTP API", "P2", "未知路由返回标准 404", "GET /not-exists", "返回 404 且服务继续健康", "Postman"),
+    ("TC-FUN-018", "REQ-OBS-001", "HTTP API", "P1", "自动生成的 Request ID 彼此唯一", "连续发送两次不带标识的健康检查", "两次响应均有 UUID 且不相同", "pytest"),
+]
+
+for spec in extended_functional_scenarios:
+    add(
+        spec[0], spec[1], spec[2], "功能测试", spec[3], spec[4],
+        "使用隔离测试数据并确保服务处于可用状态", spec[5], spec[6], spec[7],
+    )
+
+
 DEFECTS = [
     ("DEF-001", "P0", "严重", "App 提示解锁成功但车辆仍保持上锁", "已修复", "补充车端状态确认与回归用例"),
     ("DEF-002", "P0", "严重", "QoS 1 重复消息导致解锁指令执行两次", "已修复", "基于 command_id 增加 T-BOX 幂等缓存"),
@@ -184,6 +212,24 @@ DEFECTS = [
     ("DEF-006", "P1", "一般", "响应超时后无法判断车辆实际门锁状态", "已修复", "增加状态查询与异步 command 状态"),
     ("DEF-007", "P1", "一般", "请求日志缺少关联 ID 导致无法串联请求响应", "已修复", "增加 X-Request-ID 中间件"),
     ("DEF-008", "P0", "严重", "调试日志可能记录控制密码", "已修复", "移除敏感字段并增加日志泄露检查"),
+    ("DEF-009", "P1", "一般", "业务密码校验错误接受全角数字", "已修复", "增加 ASCII 限制并补充参数化回归"),
+    ("DEF-010", "P1", "一般", "Uvicorn 运行时应用追踪日志被过滤", "已修复", "接入 Uvicorn 日志通道并增加 HAR 关联检查"),
+    ("DEF-011", "P1", "一般", "Windows 日志编码导致关联脚本解码失败", "已修复", "兼容 UTF-8、GB18030 和带 BOM 的 UTF-16"),
+]
+
+
+DEFECT_TRACE = [
+    ("DEF-001", "REQ-VEH-002", "TC-VEH-005", "接口成功被错误等同于车端成功", "车端最终状态确认与异步查询", "TC-VEH-005", "已关闭"),
+    ("DEF-002", "REQ-IDEM-001", "TC-IDEM-005", "未处理 QoS 1 至少一次投递语义", "按 command_id 缓存执行结果", "TC-IDEM-005", "已关闭"),
+    ("DEF-003", "REQ-IDEM-001", "TC-IDEM-006", "只按 ID 去重但未校验动作", "重复 ID 同动作重放、不同动作拒绝", "TC-IDEM-006", "已关闭"),
+    ("DEF-004", "REQ-VEH-001", "TC-VEH-003", "业务异常到 HTTP 状态码映射错误", "离线场景统一返回 409", "TC-VEH-003", "已关闭"),
+    ("DEF-005", "REQ-PWD-002", "TC-PWD-012", "锁定边界条件实现错误", "修正第五次失败边界", "TC-PWD-011,TC-PWD-012", "已关闭"),
+    ("DEF-006", "REQ-REL-001", "TC-VEH-011", "超时后缺少最终状态补查", "引入 command 状态查询", "TC-VEH-010,TC-VEH-011", "已关闭"),
+    ("DEF-007", "REQ-OBS-001", "TC-QLT-001", "请求与响应日志缺少统一标识", "透传或生成 X-Request-ID", "TC-QLT-001", "已关闭"),
+    ("DEF-008", "REQ-SEC-001", "TC-QLT-003", "调试日志记录敏感字段", "移除明文并加入泄露检查", "TC-QLT-003", "已关闭"),
+    ("DEF-009", "REQ-PWD-001", "TC-FUN-001", "str.isdigit 接受非 ASCII 数字", "增加 isascii 校验", "TC-FUN-001", "已关闭"),
+    ("DEF-010", "REQ-OBS-001", "TC-QLT-001", "应用 logger 未接入 Uvicorn handler", "统一日志通道并自动核对 HAR", "TC-QLT-001,TC-FUN-016", "已关闭"),
+    ("DEF-011", "REQ-OBS-001", "TC-QLT-001", "脚本固定按 UTF-8 读取 Windows 重定向日志", "按 BOM 与常见编码安全解码", "TC-QLT-001", "已关闭"),
 ]
 
 
@@ -231,6 +277,24 @@ def write_defects() -> None:
         writer = csv.writer(file)
         writer.writerow(headers)
         writer.writerows(DEFECTS)
+
+    defect_dir = ROOT / "defects"
+    defect_dir.mkdir(parents=True, exist_ok=True)
+    trace_headers = [
+        "缺陷编号",
+        "关联需求",
+        "发现用例",
+        "根因",
+        "修复方案",
+        "回归用例",
+        "当前状态",
+    ]
+    with (defect_dir / "defect_traceability.csv").open(
+        "w", encoding="utf-8-sig", newline=""
+    ) as file:
+        writer = csv.writer(file)
+        writer.writerow(trace_headers)
+        writer.writerows(DEFECT_TRACE)
 
 
 def write_summary() -> None:
