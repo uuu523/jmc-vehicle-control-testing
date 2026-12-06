@@ -5,6 +5,7 @@ class TBoxController:
     def __init__(self, vehicle_id):
         self.vehicle_id = vehicle_id
         self.door_locked = True
+        self.online = True
 
         # 保存已经成功处理过的指令
         # command_id -> {"action": ..., "result": ...}
@@ -34,6 +35,15 @@ class TBoxController:
                 duplicate=False,
             )
 
+        if not self.online:
+            return self._build_result(
+                command_id=command_id,
+                action=action,
+                status="failed",
+                reason="vehicle_offline",
+                duplicate=False,
+            )
+
         # 检查 command_id 是否处理过
         if command_id in self.processed_commands:
             saved_command = self.processed_commands[command_id]
@@ -53,8 +63,8 @@ class TBoxController:
             cached_result["duplicate"] = True
             return cached_result
 
-        if action == "unlock":
-            self.door_locked = False
+        if action in {"unlock", "lock"}:
+            self.door_locked = action == "lock"
 
             result = self._build_result(
                 command_id=command_id,

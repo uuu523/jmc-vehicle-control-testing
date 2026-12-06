@@ -1,0 +1,11 @@
+{
+  "requirements": 12,
+  "manual_test_cases": 62,
+  "case_types": {
+    "功能测试": 36,
+    "接口测试": 24,
+    "安全相关": 2
+  },
+  "automated_or_ci_cases": 59,
+  "defect_practice_records": 8
+}

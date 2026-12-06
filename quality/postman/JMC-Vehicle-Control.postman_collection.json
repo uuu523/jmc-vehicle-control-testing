@@ -1,0 +1,224 @@
+{
+  "info": {
+    "_postman_id": "0f10dc27-1c91-4f4f-bb47-69dd80d42261",
+    "name": "JMC Connected Vehicle API Regression",
+    "description": "Black-box smoke, negative, idempotency and asynchronous lifecycle tests for the local connected-vehicle quality lab.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Smoke",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('service is ready', () => pm.expect(body.status).to.eql('ok'));",
+              "pm.test('response time below 1000 ms', () => pm.expect(pm.response.responseTime).to.be.below(1000));"
+            ]}
+          }]
+        },
+        {
+          "name": "Unknown vehicle is rejected",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "X-Idempotency-Key", "value": "postman-unknown-001"}],
+            "url": "{{baseUrl}}/vehicles/UNKNOWN/commands/unlock"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('status is 404', () => pm.response.to.have.status(404));",
+              "pm.test('stable error body', () => pm.expect(pm.response.json().detail).to.eql('vehicle not found'));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "02 Async command lifecycle",
+      "item": [
+        {
+          "name": "Create unlock command",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "X-Idempotency-Key", "value": "{{unlockKey}}"}],
+            "url": "{{baseUrl}}/vehicles/JMC-001/commands/unlock"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('accepted asynchronously', () => pm.response.to.have.status(202));",
+              "const body = pm.response.json();",
+              "pm.test('command begins pending', () => pm.expect(body.status).to.eql('pending'));",
+              "pm.test('action is unlock', () => pm.expect(body.action).to.eql('unlock'));",
+              "pm.expect(body.command_id).to.be.a('string').and.not.empty;",
+              "pm.collectionVariables.set('unlockCommandId', body.command_id);",
+              "pm.collectionVariables.set('unlockPollAttempts', '0');"
+            ]}
+          }]
+        },
+        {
+          "name": "Query unlock result",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {"type": "text/javascript", "exec": ["setTimeout(() => {}, 250);"]}
+            },
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": [
+                "pm.test('query status is 200', () => pm.response.to.have.status(200));",
+                "const body = pm.response.json();",
+                "const attempts = Number(pm.collectionVariables.get('unlockPollAttempts') || 0);",
+                "if (body.status === 'pending' && attempts < 8) {",
+                "  pm.collectionVariables.set('unlockPollAttempts', String(attempts + 1));",
+                "  pm.execution.setNextRequest('Query unlock result');",
+                "} else {",
+                "  pm.test('unlock reaches success', () => pm.expect(body.status).to.eql('success'));",
+                "  pm.test('door is unlocked', () => pm.expect(body.door_locked).to.eql(false));",
+                "  pm.collectionVariables.unset('unlockPollAttempts');",
+                "}"
+              ]}
+            }
+          ],
+          "request": {"method": "GET", "header": [], "url": "{{baseUrl}}/commands/{{unlockCommandId}}"}
+        },
+        {
+          "name": "Replay unlock idempotently",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "X-Idempotency-Key", "value": "{{unlockKey}}"}],
+            "url": "{{baseUrl}}/vehicles/JMC-001/commands/unlock"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('replay is accepted', () => pm.response.to.have.status(202));",
+              "pm.test('same command id is returned', () => pm.expect(pm.response.json().command_id).to.eql(pm.collectionVariables.get('unlockCommandId')));"
+            ]}
+          }]
+        },
+        {
+          "name": "Reject idempotency key conflict",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "X-Idempotency-Key", "value": "{{unlockKey}}"}],
+            "url": "{{baseUrl}}/vehicles/JMC-001/commands/lock"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('conflict status is 409', () => pm.response.to.have.status(409));",
+              "pm.test('conflict reason is explicit', () => pm.expect(pm.response.json().detail).to.eql('idempotency key conflict'));"
+            ]}
+          }]
+        },
+        {
+          "name": "Create lock command",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "X-Idempotency-Key", "value": "{{lockKey}}"}],
+            "url": "{{baseUrl}}/vehicles/JMC-001/commands/lock"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('lock accepted', () => pm.response.to.have.status(202));",
+              "const body = pm.response.json();",
+              "pm.test('action is lock', () => pm.expect(body.action).to.eql('lock'));",
+              "pm.collectionVariables.set('lockCommandId', body.command_id);",
+              "pm.collectionVariables.set('lockPollAttempts', '0');"
+            ]}
+          }]
+        },
+        {
+          "name": "Query lock result",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {"type": "text/javascript", "exec": ["setTimeout(() => {}, 250);"]}
+            },
+            {
+              "listen": "test",
+              "script": {"type": "text/javascript", "exec": [
+                "pm.test('query status is 200', () => pm.response.to.have.status(200));",
+                "const body = pm.response.json();",
+                "const attempts = Number(pm.collectionVariables.get('lockPollAttempts') || 0);",
+                "if (body.status === 'pending' && attempts < 8) {",
+                "  pm.collectionVariables.set('lockPollAttempts', String(attempts + 1));",
+                "  pm.execution.setNextRequest('Query lock result');",
+                "} else {",
+                "  pm.test('lock reaches success', () => pm.expect(body.status).to.eql('success'));",
+                "  pm.test('door is locked', () => pm.expect(body.door_locked).to.eql(true));",
+                "  pm.collectionVariables.unset('lockPollAttempts');",
+                "}"
+              ]}
+            }
+          ],
+          "request": {"method": "GET", "header": [], "url": "{{baseUrl}}/commands/{{lockCommandId}}"}
+        },
+        {
+          "name": "List vehicle command history",
+          "request": {"method": "GET", "header": [], "url": "{{baseUrl}}/vehicles/JMC-001/commands?limit=10"},
+          "event": [{
+            "listen": "test",
+            "script": {"type": "text/javascript", "exec": [
+              "pm.test('history status is 200', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('history contains commands', () => pm.expect(body.items.length).to.be.at.least(2));",
+              "pm.test('history belongs to requested vehicle', () => body.items.forEach(item => pm.expect(item.vehicle_id).to.eql('JMC-001')));"
+            ]}
+          }]
+        }
+      ]
+    },
+    {
+      "name": "03 Negative API validation",
+      "item": [
+        {
+          "name": "Unknown command is rejected",
+          "request": {"method": "GET", "header": [], "url": "{{baseUrl}}/commands/unknown-command"},
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('status is 404', () => pm.response.to.have.status(404));",
+            "pm.test('error body is stable', () => pm.expect(pm.response.json().detail).to.eql('command not found'));"
+          ]}}]
+        },
+        {
+          "name": "History limit below boundary",
+          "request": {"method": "GET", "header": [], "url": "{{baseUrl}}/vehicles/JMC-001/commands?limit=0"},
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('status is 422', () => pm.response.to.have.status(422));"]}}]
+        },
+        {
+          "name": "History limit above boundary",
+          "request": {"method": "GET", "header": [], "url": "{{baseUrl}}/vehicles/JMC-001/commands?limit=101"},
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('status is 422', () => pm.response.to.have.status(422));"]}}]
+        },
+        {
+          "name": "Idempotency key too long",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "X-Idempotency-Key", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],
+            "url": "{{baseUrl}}/vehicles/JMC-001/commands/unlock"
+          },
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('status is 422', () => pm.response.to.have.status(422));"]}}]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {"key": "baseUrl", "value": "http://127.0.0.1:8000"},
+    {"key": "unlockKey", "value": "postman-unlock-001"},
+    {"key": "lockKey", "value": "postman-lock-001"},
+    {"key": "unlockCommandId", "value": ""},
+    {"key": "lockCommandId", "value": ""}
+  ]
+}

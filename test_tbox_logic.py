@@ -83,3 +83,43 @@ def test_same_command_id_with_different_action_is_rejected():
     assert conflict_result["reason"] == "command_id_conflict"
     assert conflict_result["duplicate"] is True
     assert conflict_result["door_locked"] is False
+
+
+def test_tbox_executes_lock_after_unlock():
+    controller = TBoxController("JMC-001")
+    controller.handle_command(
+        '{"command_id":"cmd-unlock","action":"unlock"}'
+    )
+
+    result = controller.handle_command(
+        '{"command_id":"cmd-lock","action":"lock"}'
+    )
+
+    assert result["status"] == "success"
+    assert result["door_locked"] is True
+    assert controller.door_locked is True
+
+
+def test_duplicate_lock_is_idempotent():
+    controller = TBoxController("JMC-001")
+    payload = '{"command_id":"cmd-lock","action":"lock"}'
+
+    first = controller.handle_command(payload)
+    duplicate = controller.handle_command(payload)
+
+    assert first["duplicate"] is False
+    assert duplicate["duplicate"] is True
+    assert duplicate["door_locked"] is True
+
+
+def test_offline_vehicle_rejects_command_without_state_change():
+    controller = TBoxController("JMC-001")
+    controller.online = False
+
+    result = controller.handle_command(
+        '{"command_id":"cmd-offline","action":"unlock"}'
+    )
+
+    assert result["status"] == "failed"
+    assert result["reason"] == "vehicle_offline"
+    assert controller.door_locked is True

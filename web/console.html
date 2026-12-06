@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JMC 远程车控测试台</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #f4f6f8; color: #17202a; }
+    main { max-width: 680px; margin: 48px auto; padding: 28px; background: white; border-radius: 14px; box-shadow: 0 8px 30px #00000014; }
+    h1 { margin-top: 0; font-size: 24px; }
+    .meta { display: grid; grid-template-columns: 130px 1fr; gap: 10px; margin: 24px 0; }
+    .label { color: #667085; }
+    .actions { display: flex; gap: 12px; }
+    button { border: 0; border-radius: 8px; padding: 12px 24px; font-weight: 700; cursor: pointer; }
+    #unlock { background: #0b6bcb; color: white; }
+    #lock { background: #e8edf2; color: #17202a; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #message { min-height: 24px; margin-top: 18px; padding: 12px; border-radius: 8px; background: #f7f9fb; }
+    .success { color: #067647; }
+    .failed { color: #b42318; }
+    code { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>远程车控测试台</h1>
+    <p>用于端到端自动化、网络抓包与日志关联验证。</p>
+    <section class="meta">
+      <span class="label">车辆</span><strong id="vehicle-id">JMC-001</strong>
+      <span class="label">命令状态</span><span id="command-status">未执行</span>
+      <span class="label">车门状态</span><span id="door-status">未知</span>
+      <span class="label">Request ID</span><code id="request-id">-</code>
+    </section>
+    <div class="actions">
+      <button id="unlock" type="button">远程解锁</button>
+      <button id="lock" type="button">远程上锁</button>
+    </div>
+    <div id="message" role="status">等待操作</div>
+  </main>
+  <script>
+    const vehicleId = document.querySelector('#vehicle-id').textContent;
+    const statusNode = document.querySelector('#command-status');
+    const doorNode = document.querySelector('#door-status');
+    const requestNode = document.querySelector('#request-id');
+    const messageNode = document.querySelector('#message');
+    const buttons = [...document.querySelectorAll('button')];
+
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function sendCommand(action) {
+      const requestId = `e2e-${action}-${crypto.randomUUID()}`;
+      const idempotencyKey = `ui-${action}-${crypto.randomUUID()}`;
+      requestNode.textContent = requestId;
+      statusNode.textContent = '提交中';
+      messageNode.textContent = '正在向云端提交命令';
+      messageNode.className = '';
+      buttons.forEach(button => button.disabled = true);
+
+      try {
+        const response = await fetch(
+          `/vehicles/${vehicleId}/commands/${action}`,
+          {
+            method: 'POST',
+            headers: {
+              'X-Request-ID': requestId,
+              'X-Idempotency-Key': idempotencyKey
+            }
+          }
+        );
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        let command = await response.json();
+        statusNode.textContent = command.status;
+
+        for (let attempt = 0; attempt < 30 && command.status === 'pending'; attempt += 1) {
+          await sleep(200);
+          const pollResponse = await fetch(`/commands/${command.command_id}`, {
+            headers: { 'X-Request-ID': requestId }
+          });
+          command = await pollResponse.json();
+          statusNode.textContent = command.status;
+        }
+
+        if (command.status !== 'success') {
+          throw new Error(command.reason || `command ${command.status}`);
+        }
+        doorNode.textContent = command.door_locked ? '已上锁' : '已解锁';
+        messageNode.textContent = action === 'unlock' ? '解锁成功' : '上锁成功';
+        messageNode.className = 'success';
+      } catch (error) {
+        statusNode.textContent = 'failed';
+        messageNode.textContent = `操作失败：${error.message}`;
+        messageNode.className = 'failed';
+      } finally {
+        buttons.forEach(button => button.disabled = false);
+      }
+    }
+
+    document.querySelector('#unlock').addEventListener('click', () => sendCommand('unlock'));
+    document.querySelector('#lock').addEventListener('click', () => sendCommand('lock'));
+  </script>
+</body>
+</html>

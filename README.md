@@ -5,7 +5,7 @@
 ![Coverage](https://img.shields.io/badge/core%20coverage-100%25-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-面向智能网联软件质量、测试流程与工具链岗位的学习项目。项目模拟车控客户端、云端 FastAPI、MQTT Broker 和 T-BOX 之间的远程解锁链路。
+面向智能网联软件质量、测试流程与工具链岗位的个人项目。项目模拟 Web 车控台、云端 FastAPI、MQTT Broker 和 T-BOX 之间的远程上锁/解锁链路，并建立功能测试、接口测试、端到端自动化、缺陷管理素材和 CI 质量门禁。
 
 > 本项目只连接本地模拟服务，不连接真实车辆。控制密码、车辆状态和 T-BOX 均为教学实现。
 
@@ -14,8 +14,11 @@
 - 构建 HTTP → MQTT → T-BOX → MQTT Result 的异步远程控制闭环
 - 使用 `command_id` 处理 QoS 1 重复投递及指令冲突
 - 覆盖超时、响应丢失、车辆离线、非法消息和密码锁定等故障场景
-- 62 条自动化测试，8 个核心受测模块语句覆盖率 100%
-- GitHub Actions 自动回归、90% 覆盖率门禁及 HTML/XML 报告制品
+- 建立 12 项需求、62 条功能/接口/安全测试用例和双向追踪矩阵
+- 95 项 pytest 回归（含 Playwright 浏览器端到端链路），8 个核心模块 335 条语句覆盖率 100%
+- Postman 黑盒接口集合覆盖 10+ 请求、20+ 断言，并在 GitHub Actions 中执行
+- 使用 HAR 抓包、`X-Request-ID` 和后端日志自动验证跨层请求关联
+- 提供禅道用例数据源及 8 条缺陷生命周期练习记录，保留真实项目边界
 
 ## 完整调用链
 
@@ -44,9 +47,10 @@
 
 ## 技术栈
 
-- Python 3.13、pytest、pytest-cov、pytest-html
+- Python 3.13、pytest、pytest-cov、pytest-html、pytest-playwright
 - FastAPI、Uvicorn、HTTPX TestClient
 - Eclipse Mosquitto、Paho MQTT、Docker Compose
+- Postman CLI、HAR 网络抓包、禅道测试过程资产
 - Git、GitHub Actions、覆盖率门禁和测试报告制品
 
 ## 模块职责
@@ -63,6 +67,9 @@
 | `cloud_mqtt.py` | MQTT 连接、结果订阅及生命周期管理 |
 | `cloud_runtime.py` | 组装 FastAPI、CommandStore 和 MQTT 的运行入口 |
 | `scripts/tbox_simulator.py` | 模拟车载 T-BOX |
+| `web/console.html` | Playwright 驱动的远程车控测试台 |
+| `tests/e2e/` | 浏览器端到端自动化及 HAR 证据生成 |
+| `quality/` | 测试计划、需求追踪、Postman 与禅道过程资产 |
 
 ## 首次安装
 
@@ -73,6 +80,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install `
     --index-url https://pypi.org/simple `
     -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
 ```
 
 启动本地 MQTT Broker：
@@ -102,6 +110,8 @@ docker compose ps
 ```
 
 浏览器接口文档：<http://127.0.0.1:8000/docs>
+
+浏览器车控测试台：<http://127.0.0.1:8000/console>
 
 终端三：发送解锁请求。
 
@@ -143,6 +153,29 @@ door_locked : False
     --cov-report=term-missing
 ```
 
+服务启动后单独执行 Playwright 端到端用例：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\e2e -v
+```
+
+如果本机没有下载 Playwright Chromium，也可以复用已安装的 Edge：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\e2e -v `
+    --browser-channel=msedge
+```
+
+用例会生成 `reports/playwright/vehicle-console.har`。验证抓包中的 Request ID 与后端日志能否关联：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\assert_trace_correlation.py `
+    reports\playwright\vehicle-console.har `
+    reports\api.log
+```
+
+完整的抓包排障流程见 `quality/packet_capture_log_analysis.md`。
+
 生成 HTML 报告：
 
 ```powershell
@@ -165,6 +198,27 @@ door_locked : False
 - 指令状态不会被迟到的重复结果覆盖
 - GitHub Actions 自动测试、覆盖率门禁和 HTML/XML 报告
 
+## 功能测试、接口测试与禅道资产
+
+`quality/` 不是装饰文档，而是可由 pytest 校验的测试过程资产：
+
+| 资产 | 当前规模 | 用途 |
+| --- | ---: | --- |
+| 需求基线 | 12 项 | 明确验收口径 |
+| 测试用例目录 | 62 条 | 功能、接口、安全和异常场景 |
+| 需求追踪矩阵 | 全量需求 | 检查每项需求是否有用例覆盖 |
+| Postman 集合 | 10+ 请求 / 20+ 断言 | 对运行中的服务做黑盒接口回归 |
+| 缺陷练习记录 | 8 条 | 练习发现、定位、修复、验证和关闭 |
+
+禅道不同版本的 CSV 模板字段可能不同，因此仓库保存版本无关的数据源；实际导入时先从自己的禅道实例导出模板，再按 `quality/zentao/README.md` 映射字段。没有实际执行过的练习记录不会冒充企业真实缺陷。
+
+Postman Desktop 可直接导入：
+
+- `quality/postman/JMC-Vehicle-Control.postman_collection.json`
+- `quality/postman/local.postman_environment.json`
+
+GitHub Actions 会启动 MQTT、T-BOX 和云端服务，再依次执行 pytest/Playwright、HAR 与日志关联检查、Postman 黑盒回归，最后上传 HTML、XML、HAR 和日志制品。
+
 ## 学习时必须弄懂
 
 1. **分层测试**：业务函数、HTTP API、MQTT 组件和完整链路分别测试，失败时才能快速定位。
@@ -176,10 +230,11 @@ door_locked : False
 7. **超时不是失败结论**：云端没及时收到响应，不代表车辆一定没有执行，需查询最终状态。
 8. **可观测性**：Request ID、command ID、结构化日志和结果状态是排查链路问题的依据。
 9. **CI 门禁**：每次提交自动运行回归测试，测试失败或覆盖率低于阈值时阻止合并。
+10. **端到端定位**：Playwright 验证用户操作，HAR 证明网络行为，Request ID 串联后端日志，三者职责不同。
 
 ## 当前边界与后续升级
 
 - CommandStore 和 T-BOX 去重记录目前位于内存，进程重启会丢失；可升级为 SQLite/PostgreSQL/Redis。
 - 本地 Mosquitto 为学习方便允许匿名连接；生产环境必须配置账号、ACL 和 TLS。
-- 当前只模拟单车解锁；后续可增加上锁、鸣笛、车辆心跳、离线重连和多车辆并发。
+- 当前只模拟单车上锁/解锁；后续可增加鸣笛、车辆心跳、离线重连和多车辆并发。
 - 当前项目不包含真实 CAN/UDS 通信；可以在下一阶段加入 CAN 信号和诊断服务测试。
