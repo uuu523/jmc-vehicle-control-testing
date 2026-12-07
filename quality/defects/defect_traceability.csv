@@ -1,0 +1,12 @@
+﻿缺陷编号,关联需求,发现用例,根因,修复方案,回归用例,当前状态
+DEF-001,REQ-VEH-002,TC-VEH-005,接口成功被错误等同于车端成功,车端最终状态确认与异步查询,TC-VEH-005,已关闭
+DEF-002,REQ-IDEM-001,TC-IDEM-005,未处理 QoS 1 至少一次投递语义,按 command_id 缓存执行结果,TC-IDEM-005,已关闭
+DEF-003,REQ-IDEM-001,TC-IDEM-006,只按 ID 去重但未校验动作,重复 ID 同动作重放、不同动作拒绝,TC-IDEM-006,已关闭
+DEF-004,REQ-VEH-001,TC-VEH-003,业务异常到 HTTP 状态码映射错误,离线场景统一返回 409,TC-VEH-003,已关闭
+DEF-005,REQ-PWD-002,TC-PWD-012,锁定边界条件实现错误,修正第五次失败边界,"TC-PWD-011,TC-PWD-012",已关闭
+DEF-006,REQ-REL-001,TC-VEH-011,超时后缺少最终状态补查,引入 command 状态查询,"TC-VEH-010,TC-VEH-011",已关闭
+DEF-007,REQ-OBS-001,TC-QLT-001,请求与响应日志缺少统一标识,透传或生成 X-Request-ID,TC-QLT-001,已关闭
+DEF-008,REQ-SEC-001,TC-QLT-003,调试日志记录敏感字段,移除明文并加入泄露检查,TC-QLT-003,已关闭
+DEF-009,REQ-PWD-001,TC-FUN-001,str.isdigit 接受非 ASCII 数字,增加 isascii 校验,TC-FUN-001,已关闭
+DEF-010,REQ-OBS-001,TC-QLT-001,应用 logger 未接入 Uvicorn handler,统一日志通道并自动核对 HAR,"TC-QLT-001,TC-FUN-016",已关闭
+DEF-011,REQ-OBS-001,TC-QLT-001,脚本固定按 UTF-8 读取 Windows 重定向日志,按 BOM 与常见编码安全解码,TC-QLT-001,已关闭

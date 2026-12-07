@@ -1,6 +1,13 @@
 def validate_control_password(password):
     """检查车辆控制密码是否为6位纯数字。"""
-    return len(password) == 6 and password.isdigit()
+    return (
+        isinstance(password, str)
+        and len(password) == 6
+        and password.isascii()
+        and password.isdigit()
+    )
+
+
 def remote_unlock(vehicle, password):
     """模拟远程解锁车辆。"""
 
